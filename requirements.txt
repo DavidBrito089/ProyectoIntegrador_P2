@@ -1,0 +1,9 @@
+numpy==2.2.6
+pandas
+matplotlib
+opencv-python==5.1.0.95
+scikit-image==0.25.2
+scikit-learn==1.7.2
+tensorflow==2.22.1
+jupyter
+python-pptx

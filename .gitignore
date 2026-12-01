@@ -1,0 +1,10 @@
+.venv/
+.cache/
+__pycache__/
+.ipynb_checkpoints/
+# El dataset se descarga de Figshare
+data/raw/
+data/rar/
+GUIA_DEFENSA.md
+video/
+Video_explicativo.mp4
