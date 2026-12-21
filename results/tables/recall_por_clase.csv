@@ -1,0 +1,8 @@
+Modelo,Afroecuatoriano,Desc. europeo,Indígena,Mestizo
+Hu + SVM,0.533,0.2,0.333,0.512
+Hu + Random Forest,0.467,0.267,0.4,0.512
+HOG + SVM,0.733,0.2,0.267,0.917
+HOG + Random Forest,0.4,0.0,0.0,0.976
+ORB + SVM,0.267,0.0,0.267,0.75
+ORB + Random Forest,0.2,0.0,0.0,0.893
+CNN,0.867,0.533,0.4,0.429

@@ -1,0 +1,9 @@
+componente,valor
+CPU,11th Gen Intel(R) Core(TM) i7-11800H @ 2.30GHz
+RAM_GB,16
+GPU,no usada
+Python,3.10.11
+OpenCV,5.1.0
+scikit-image,0.25.2
+scikit-learn,1.7.2
+TensorFlow,2.22.1

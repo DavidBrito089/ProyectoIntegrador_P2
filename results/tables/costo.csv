@@ -1,0 +1,8 @@
+Modelo,F1,Entrenar_s,Predecir_ms,Extraer_ms,Total_ms_por_foto
+Hu + SVM,0.355,0.006,0.019,0.1,0.119
+Hu + Random Forest,0.37,0.282,0.081,0.1,0.181
+HOG + SVM,0.567,0.118,0.222,3.57,3.792
+HOG + Random Forest,0.33,1.405,0.123,3.57,3.693
+ORB + SVM,0.319,1.748,0.335,2.0,2.335
+ORB + Random Forest,0.26,2.051,0.483,2.0,2.483
+CNN,0.453,5.83,1.257,0.0,1.257
