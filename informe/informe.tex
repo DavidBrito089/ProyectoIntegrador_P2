@@ -1,0 +1,176 @@
+\documentclass[conference,a4paper]{IEEEtran}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[spanish,es-tabla,es-noshorthands]{babel}
+\usepackage{amsmath,graphicx,booktabs,url}
+\graphicspath{{../results/figures/}}
+\begin{document}
+\title{Evaluación del rendimiento de algoritmos de clasificación de imágenes}
+\author{\IEEEauthorblockN{Karla Méndez, Mario Salazar, Alejandro Coronel, Santiago Brito}
+\IEEEauthorblockA{Ingeniería en Ciencias de la Computación, Universidad Politécnica Salesiana, Quito, Ecuador\\
+Visión por Computador y Aprendizaje Automático, proyecto integrador}}
+\maketitle
+
+\begin{abstract}
+Comparamos siete modelos para clasificar 430 fotografías de rostros de personas ecuatorianas en cuatro grupos étnicos. Seis combinan un método de extracción de características (Momentos de Hu, HOG u ORB) con un clasificador (SVM o Random Forest); el séptimo es una red neuronal convolucional (CNN) que recibe las imágenes directamente. En el conjunto de prueba, HOG con SVM obtuvo el mejor F1 macro (0.567) y el mejor accuracy (0.736). En la validación cruzada, en cambio, la CNN fue superior (0.460 frente a 0.384) y tuvo el mejor AUC (0.800). K-Means no formó grupos relacionados con las etnias. El desbalance de clases y la poca cantidad de fotos limitan a todos los modelos.
+\end{abstract}
+
+\section{Introducción}
+Clasificar una imagen exige convertir píxeles en información útil. Hay dos caminos: diseñar los descriptores y entregarlos a un clasificador clásico, o dejar que una CNN los aprenda. Este trabajo compara ambos sobre el mismo problema, en rendimiento y en costo computacional.
+
+\textbf{Problema.} Existen muchos métodos para clasificar imágenes, pero con pocas fotos y clases desbalanceadas no es evidente cuál conviene. Elegir uno sin compararlo puede costar tiempo de cómputo y ocultar que falla en las clases pequeñas.
+
+\textbf{A quién beneficia.} A estudiantes e investigadores que trabajan con conjuntos de imágenes pequeños y sin GPU, y a quienes quieran seguir usando este conjunto de datos ecuatoriano, que tendrán resultados de referencia reproducibles.
+
+\textbf{Qué aporta.} En lugar de probar un solo método o reportar solo el accuracy, se evalúan siete modelos con las mismas fotos y la misma división. Se mide el acierto en cada clase, la estabilidad en validación cruzada y el costo. El resultado es una guía para elegir un método, no un sistema para asignar una etnia a una persona.
+
+Usamos el \emph{Dataset of Ethnic Facial Images of Ecuadorian People} \cite{dataset}, con 430 fotos: 280 de mestizos y 50 de cada una de las otras tres clases (afroecuatorianos, descendientes de europeos e indígenas). La etiqueta es la etnia con la que cada persona se identificó. Las fotos son en color, casi todas de $1920\times1280$ píxeles, con fondo claro y bata blanca.
+
+El 65.1\,\% de las fotos son de mestizos. Un modelo que siempre responda ``Mestizo'' logra ese accuracy sin aprender nada, así que lo usamos como referencia mínima.
+
+\section{Metodología}
+\subsection{Preparación de las imágenes}
+La Fig.~\ref{fig:prep} muestra el proceso. Primero, un filtro de mediana reduce el ruido y conserva los bordes. Después, el umbral de Otsu separa la cabeza, más oscura, del fondo y la bata. Una apertura y un cierre morfológicos limpian la máscara, y el etiquetado de componentes conserva la región más grande, cuyos huecos se rellenan. Con esa máscara se recorta la cabeza a $128\times256$ píxeles. Finalmente se ecualiza el histograma de la imagen en gris: la desviación estándar media, que mide el contraste, sube de 58.4 a 74.0.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{02_preprocesamiento.png}
+\caption{Preparación: original, máscara, recorte, gris y gris ecualizado.}\label{fig:prep}
+\end{figure}
+
+\subsection{División y validación}
+Se aplicó \emph{hold-out} estratificado: 301 fotos (70\,\%) para entrenamiento y 129 (30\,\%) para prueba, con 15 fotos de cada clase pequeña y 84 mestizos. Los parámetros se eligieron con validación cruzada K-Fold ($K=5$) solo dentro del entrenamiento.
+
+\subsection{Extracción de características}
+\textbf{Momentos de Hu} \cite{hu}. Son siete valores calculados con los momentos centrales normalizados
+\begin{equation}
+\eta_{ij}=\frac{\mu_{ij}}{\mu_{00}^{\,1+(i+j)/2}},
+\end{equation}
+invariantes a traslación, escala y rotación. Se calcularon sobre la silueta y sobre la intensidad de la cabeza (14 valores), con una transformación logarítmica por su escala muy pequeña.
+
+\textbf{HOG} \cite{hog}. Cuenta las direcciones de los bordes por zonas. Se usaron 9 orientaciones, celdas de $16\times16$ y bloques de $2\times2$ celdas: $15\times7\times36=3780$ valores.
+
+\textbf{ORB} \cite{orb}. Es el método investigado. Detecta esquinas con FAST, calcula su orientación y describe cada punto con 256 comparaciones de brillo, es decir, 256 bits. Como cada foto produce una cantidad distinta de puntos (293 en promedio), se usó una bolsa de palabras visuales \cite{bow}: K-Means agrupa los descriptores en 100 ``palabras'' y cada foto se representa con la proporción de puntos en cada palabra. El vocabulario se aprende solo con datos de entrenamiento.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{03_caracteristicas.png}
+\caption{Lo que describe cada método sobre una misma foto.}\label{fig:feat}
+\end{figure}
+
+La Tabla~\ref{tab:ext} compara las tres técnicas. Hu es la más rápida y compacta; HOG genera el archivo más pesado; ORB queda en un punto intermedio.
+
+\begin{table}[t]\centering
+\caption{Comparación de la extracción de características}\label{tab:ext}
+\begin{tabular}{lrlrr}\toprule
+Método & Valores & Formato & ms/foto & CSV (MB)\\\midrule
+Hu & 14 & real & 0.10 & 0.07\\
+HOG & 3780 & real, 0 a 1 & 3.57 & 14.41\\
+ORB & 100 & binario a histograma & 2.36 & 0.36\\\bottomrule
+\end{tabular}\end{table}
+
+\subsection{Clasificadores}
+\textbf{SVM} \cite{svm} busca la frontera que separa las clases con el mayor margen posible. \textbf{Random Forest} \cite{rf} entrena 300 árboles de decisión con muestras distintas y clasifica por votación. En ambos se estandarizaron las variables y se dio a cada clase un peso inverso a su cantidad de fotos, para que las clases pequeñas también cuenten. K-Fold escogió, según el F1 macro, el kernel y el parámetro $C$ de la SVM y el mínimo de muestras por hoja del Random Forest.
+
+\subsection{Red neuronal convolucional}
+Recibe el recorte en color de $48\times96$ píxeles. Tiene dos bloques de convolución $3\times3$ con ReLU (28 y 56 filtros) y \emph{max-pooling}, una capa densa de 128 neuronas, \emph{dropout} de 0.2 y salida softmax: 1\,592\,556 pesos. Usa el optimizador Adam y los mismos pesos por clase. La cantidad de épocas (10) se eligió donde la pérdida de validación fue mínima (Fig.~\ref{fig:cnn}); más allá, la red sobreajusta.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{04_cnn_curvas.png}
+\caption{Curvas de la CNN. La línea vertical marca las épocas elegidas.}\label{fig:cnn}
+\end{figure}
+
+\subsection{Clustering y métricas}
+K-Means se aplicó a los tres conjuntos estandarizados. El número de grupos se analizó con el método del codo y se fijó $k=4$ para comparar con las clases reales. Se midió la validación interna (Silueta y Dunn) y la externa (ARI, AMI y NMI).
+
+Para clasificación se reportan accuracy, precision, recall, F1 y AUC. Las cuatro últimas son promedios macro: todas las clases pesan igual.
+
+\section{Resultados}
+\subsection{Clasificación}
+\begin{table*}[t]\centering
+\caption{Resultados en prueba (129 fotos) y F1 macro en validación cruzada}\label{tab:res}
+\begin{tabular}{lcccccc}\toprule
+Modelo & Accuracy & Precision & Recall & F1 & AUC & F1 en K-Fold\\\midrule
+Siempre Mestizo & 0.651 & 0.163 & 0.250 & 0.197 & 0.500 & --\\
+Hu + SVM & 0.457 & 0.348 & 0.395 & 0.355 & 0.619 & 0.331 $\pm$ 0.055\\
+Hu + Random Forest & 0.465 & 0.364 & 0.411 & 0.370 & 0.640 & 0.362 $\pm$ 0.068\\
+HOG + SVM & \textbf{0.736} & \textbf{0.709} & 0.529 & \textbf{0.567} & 0.733 & 0.384 $\pm$ 0.065\\
+HOG + Random Forest & 0.682 & 0.357 & 0.344 & 0.330 & 0.600 & 0.290 $\pm$ 0.023\\
+ORB + SVM & 0.550 & 0.371 & 0.321 & 0.319 & 0.607 & 0.375 $\pm$ 0.045\\
+ORB + Random Forest & 0.605 & 0.276 & 0.273 & 0.260 & 0.592 & 0.301 $\pm$ 0.071\\
+CNN & 0.488 & 0.434 & \textbf{0.557} & 0.453 & \textbf{0.800} & \textbf{0.460} $\pm$ 0.028\\
+\bottomrule
+\end{tabular}\end{table*}
+
+\begin{figure*}[t]\centering
+\includegraphics[width=.86\textwidth]{06_confusion.png}
+\caption{Matrices de confusión en el conjunto de prueba.}\label{fig:conf}
+\end{figure*}
+
+La Tabla~\ref{tab:res} resume los resultados. HOG con SVM es el mejor en la prueba. Todos los modelos superan el F1 de la referencia (0.197), pero solo los dos que usan HOG superan su accuracy.
+
+Las matrices de confusión (Fig.~\ref{fig:conf}) explican la diferencia. HOG con Random Forest alcanza 0.682 de accuracy, pero no reconoce a ningún indígena ni descendiente de europeos: responde ``Mestizo'' casi siempre. HOG con SVM acierta 77 de 84 mestizos y 11 de 15 afroecuatorianos, aunque solo 3 de 15 descendientes de europeos y 4 de 15 indígenas. La CNN reparte mejor sus aciertos en las clases pequeñas (13, 8 y 6 de 15), a costa de acertar solo 36 de 84 mestizos; por eso su accuracy es bajo.
+
+La prueba y la validación cruzada no coinciden en el ganador. HOG con SVM pasa de 0.384 en K-Fold a 0.567 en la prueba, mientras que la CNN se mantiene (0.460 y 0.453). La prueba tiene 15 fotos por clase pequeña y cada una mueve el recall de su clase casi 7 puntos, de modo que parte de la ventaja de HOG puede deberse a la partición. La CNN también varía según sus pesos iniciales: en cinco repeticiones su F1 fue de 0.355 a 0.499. El K-Fold de la CNN puede ser algo optimista, porque las épocas se eligieron con fotos del mismo entrenamiento.
+
+La Fig.~\ref{fig:roc} muestra que ambos separan bien a los afroecuatorianos. La CNN supera a HOG con los descendientes de europeos (0.87 frente a 0.64). Una explicación posible es que la CNN recibe el color, mientras que los otros métodos usan la imagen gris ecualizada.
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{07_roc.png}
+\caption{Curvas ROC por clase, una contra el resto.}\label{fig:roc}
+\end{figure}
+
+\subsection{Clustering}
+\begin{table}[t]\centering
+\caption{Evaluación de K-Means con $k=4$}\label{tab:cl}
+\begin{tabular}{lccccc}\toprule
+Conjunto & Silueta & Dunn & ARI & AMI & NMI\\\midrule
+Hu & 0.279 & 0.128 & -0.050 & 0.014 & 0.024\\
+HOG & 0.032 & 0.520 & -0.002 & -0.002 & 0.008\\
+ORB & 0.039 & 0.503 & 0.004 & 0.008 & 0.017\\
+\bottomrule
+\end{tabular}\end{table}
+
+\begin{figure}[t]\centering
+\includegraphics[width=\columnwidth]{08_codo.png}
+\caption{Método del codo en los tres conjuntos.}\label{fig:codo}
+\end{figure}
+
+En Hu el codo aparece cerca de $k=2$; en HOG y ORB la curva baja sin un codo claro (Fig.~\ref{fig:codo}). Los índices externos de la Tabla~\ref{tab:cl} son casi cero: los grupos coinciden con las etnias tanto como una asignación al azar. K-Means agrupa por lo que más varía entre las fotos, y eso no es la etnia. La silueta de Hu (0.279) indica grupos algo más compactos, pero no más útiles.
+
+\subsection{Costo computacional}
+\begin{table}[t]\centering
+\caption{Costo computacional}\label{tab:cost}
+\begin{tabular}{lrrr}\toprule
+Modelo & Entrenar (s) & Extraer (ms) & Predecir (ms)\\\midrule
+Hu + SVM & 0.01 & 0.10 & 0.02\\
+Hu + Random Forest & 0.28 & 0.10 & 0.08\\
+HOG + SVM & 0.12 & 3.57 & 0.22\\
+HOG + Random Forest & 1.41 & 3.57 & 0.12\\
+ORB + SVM & 1.75 & 2.00 & 0.34\\
+ORB + Random Forest & 2.05 & 2.00 & 0.48\\
+CNN & 5.83 & -- & 1.26\\
+\bottomrule
+\end{tabular}\end{table}
+
+Todo se ejecutó sin GPU en un Intel Core i7-11800H con 16 GB de RAM, Python 3.10, OpenCV 5.1, scikit-learn 1.7.2 \cite{sklearn} y TensorFlow 2.22. En la Tabla~\ref{tab:cost}, los tiempos de extraer y predecir son por foto y no incluyen el preprocesamiento, común a todos. En ORB, extraer incluye solo detectar y describir los puntos (2.00 ms); el conteo de palabras visuales se mide dentro de predecir. La Tabla~\ref{tab:ext} suma ambos pasos y por eso indica 2.36 ms. La CNN tarda unas 50 veces más en entrenar que HOG con SVM, pero clasifica más rápido porque no extrae descriptores aparte.
+
+\section{Conclusiones}
+\begin{itemize}
+\item HOG con SVM fue el mejor modelo en la prueba (F1 de 0.567) y la CNN en validación cruzada (0.460) y AUC (0.800). Con estos datos no se puede declarar un ganador definitivo.
+\item Para quien tenga pocas fotos y no disponga de GPU, HOG con SVM es un buen punto de partida: entrena en 0.12 s. Si importa más reconocer a las clases pequeñas, conviene la CNN.
+\item El accuracy engaña cuando las clases están desbalanceadas. Las matrices de confusión y el F1 macro muestran qué modelos reconocen de verdad a las clases pequeñas.
+\item Momentos de Hu es el método más barato. La complejidad de ORB no se tradujo en mejores resultados.
+\item K-Means no recuperó las etnias en ningún conjunto.
+\item Las limitaciones principales son la cantidad de fotos, el desbalance y las máscaras incompletas cuando la piel recibe mucha luz. Además, la etiqueta es la autoidentificación de cada persona, no un rasgo visual exacto. Los modelos son un ejercicio académico y no deben usarse para decidir la etnia de nadie.
+\end{itemize}
+
+\begin{thebibliography}{9}
+\bibitem{dataset} J. Avilés, H. Toapanta, P. Morillo y D. Vallejo-Huanga, ``Dataset of Ethnic Facial Images of Ecuadorian People'', figshare, 2019. doi: 10.6084/m9.figshare.8266730.
+\bibitem{hu} M.-K. Hu, ``Visual pattern recognition by moment invariants'', \emph{IRE Transactions on Information Theory}, vol. 8, no. 2, pp. 179--187, 1962.
+\bibitem{hog} N. Dalal y B. Triggs, ``Histograms of oriented gradients for human detection'', en \emph{Proc. IEEE CVPR}, 2005, pp. 886--893.
+\bibitem{orb} E. Rublee, V. Rabaud, K. Konolige y G. Bradski, ``ORB: An efficient alternative to SIFT or SURF'', en \emph{Proc. IEEE ICCV}, 2011, pp. 2564--2571.
+\bibitem{bow} G. Csurka, C. Dance, L. Fan, J. Willamowski y C. Bray, ``Visual categorization with bags of keypoints'', en \emph{ECCV Workshop on Statistical Learning in Computer Vision}, 2004.
+\bibitem{svm} C. Cortes y V. Vapnik, ``Support-vector networks'', \emph{Machine Learning}, vol. 20, pp. 273--297, 1995.
+\bibitem{rf} L. Breiman, ``Random forests'', \emph{Machine Learning}, vol. 45, pp. 5--32, 2001.
+\bibitem{sklearn} F. Pedregosa \emph{et al.}, ``Scikit-learn: Machine learning in Python'', \emph{Journal of Machine Learning Research}, vol. 12, pp. 2825--2830, 2011.
+\end{thebibliography}
+\end{document}
